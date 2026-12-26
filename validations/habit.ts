@@ -188,5 +188,5 @@ export const CustomModuleSchema = z.object({
 
 export const CustomRecordSchema = z.object({
   moduleId: z.string().min(1, "Module ID is required"),
-  data: z.record(z.unknown()),
+  data: z.record(z.string(), z.unknown()),
 });
