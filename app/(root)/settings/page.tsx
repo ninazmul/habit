@@ -181,6 +181,17 @@ export default function SettingsPage() {
         </div>
       </div>
 
+      <Link
+        href="/settings/income-allocation"
+        className="flex items-center justify-between gap-3 rounded-xl border border-primary/20 bg-primary/5 p-4 transition-colors hover:bg-primary/10"
+      >
+        <div>
+          <p className="text-sm font-semibold">Income allocation</p>
+          <p className="mt-1 text-xs text-muted-foreground">Manage default category percentages, allocation behavior, and currency.</p>
+        </div>
+        <ExternalLink className="h-4 w-4 shrink-0 text-primary" />
+      </Link>
+
       {/* Tabs */}
       <Tabs defaultValue="preferences" className="space-y-4">
         <TabsList className="bg-card/80 border border-border/60 p-1 rounded-xl">

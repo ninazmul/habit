@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
-import { format } from "date-fns";
+import { format, startOfMonth } from "date-fns";
 import {
   CheckSquare,
   Cpu,
@@ -63,6 +63,7 @@ import {
   getInvestmentStats,
 } from "@/lib/actions/finance.actions";
 import { getIncomeStats } from "@/lib/actions/income.actions";
+import { getIncomeAllocationSummary } from "@/lib/actions/income-allocation.actions";
 import { ITask, IEvent, IAIAccount, AIAccountStatus } from "@/types/habit";
 import { cn } from "@/lib/utils";
 import toast from "react-hot-toast";
@@ -127,11 +128,17 @@ export default function DashboardPage() {
     totalInvested: 0,
     currentPortfolioValue: 0,
   });
+  const [incomeAllocationStats, setIncomeAllocationStats] = useState({
+    totalAllocated: 0,
+    totalUnallocated: 0,
+  });
   const [isLoading, setIsLoading] = useState(true);
 
   const loadData = async () => {
     try {
-      const [tasks, stats, events, accs, sum, expStats, incStats, invStats] =
+      const monthStart = format(startOfMonth(new Date()), "yyyy-MM-dd");
+      const today = format(new Date(), "yyyy-MM-dd");
+      const [tasks, stats, events, accs, sum, expStats, incStats, invStats, allocationStats] =
         await Promise.all([
           getTasks({ dueDate: "today" }),
           getTodayTaskStats(),
@@ -141,6 +148,7 @@ export default function DashboardPage() {
           getExpenseStats(),
           getIncomeStats(),
           getInvestmentStats(),
+          getIncomeAllocationSummary(monthStart, today),
         ]);
       setTodayTasks(tasks);
       setTaskStats(stats);
@@ -152,6 +160,10 @@ export default function DashboardPage() {
         thisMonthIncome: incStats.thisMonthReceived,
         totalInvested: invStats.totalInvested,
         currentPortfolioValue: invStats.currentValue,
+      });
+      setIncomeAllocationStats({
+        totalAllocated: allocationStats.totalAllocated,
+        totalUnallocated: allocationStats.totalUnallocated,
       });
     } catch (err) {
       console.error("Dashboard load error:", err);
@@ -1045,6 +1057,19 @@ export default function DashboardPage() {
                     </span>
                   </div>
                 )}
+                <Link
+                  href="/income/allocations"
+                  className="flex items-center justify-between rounded-xl border border-primary/20 bg-primary/5 p-3 transition-colors hover:bg-primary/10"
+                >
+                  <div>
+                    <p className="text-xs font-semibold">Income allocation</p>
+                    <p className="mt-0.5 text-[10px] text-muted-foreground">This month · {CURRENCY_SYMBOL}{incomeAllocationStats.totalAllocated.toLocaleString("en-BD")} allocated</p>
+                  </div>
+                  <span className="text-right">
+                    <span className="block text-xs font-semibold text-primary">{CURRENCY_SYMBOL}{incomeAllocationStats.totalUnallocated.toLocaleString("en-BD")}</span>
+                    <span className="text-[9px] text-muted-foreground">unallocated</span>
+                  </span>
+                </Link>
                 <div className="flex gap-2 pt-1">
                   <Link href="/finance" className="flex-1">
                     <Button

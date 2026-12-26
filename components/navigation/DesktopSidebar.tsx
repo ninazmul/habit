@@ -10,6 +10,7 @@ import {
   Cpu,
   FolderKanban,
   Coins,
+  PiggyBank,
   Wallet,
   ShoppingCart,
   Lock,
@@ -42,6 +43,7 @@ export const navGroups = [
     items: [
       { href: "/projects", label: "Projects", icon: FolderKanban },
       { href: "/income", label: "Income Flow", icon: Coins },
+      { href: "/income/allocations", label: "Income Allocation", icon: PiggyBank },
     ],
   },
   {
@@ -62,7 +64,9 @@ export const navGroups = [
 ];
 
 export function isNavItemActive(pathname: string, href: string) {
-  return href === "/" ? pathname === "/" : pathname.startsWith(href);
+  if (href === "/") return pathname === "/";
+  if (href === "/income") return pathname === "/income";
+  return pathname.startsWith(href);
 }
 
 export default function DesktopSidebar() {

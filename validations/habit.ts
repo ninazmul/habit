@@ -66,6 +66,52 @@ export const TransactionSchema = z.object({
   milestoneId: z.string().optional().nullable(),
   paymentMethod: z.string().optional(),
   status: z.enum(["expected", "received", "paid", "pending"]).default("received"),
+  allocationCategoryId: z.string().optional(),
+});
+
+export const IncomeAllocationLineSchema = z.object({
+  categoryId: z.string().min(1),
+  categoryName: z.string().min(1).max(100),
+  color: z.string().max(30).default("#64748b"),
+  amount: z.coerce.number().finite().min(0).refine(
+    (amount) => Math.abs(amount * 100 - Math.round(amount * 100)) < 0.000001,
+    "Allocation amounts must use whole cents",
+  ),
+});
+
+export const IncomeAllocationCategorySchema = z.object({
+  id: z.string().min(1).max(80),
+  name: z.string().trim().min(1).max(100),
+  description: z.string().max(500).default(""),
+  percentage: z.coerce.number().finite().min(0).max(100).refine(
+    (percentage) => Math.abs(percentage * 100 - Math.round(percentage * 100)) < 0.000001,
+    "Percentages can have at most two decimal places",
+  ),
+  color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+  active: z.boolean(),
+  targetAmount: z.coerce.number().finite().min(0).optional(),
+  order: z.coerce.number().int().min(0),
+});
+
+export const IncomeAllocationSettingsSchema = z.object({
+  categories: z.array(IncomeAllocationCategorySchema).min(1),
+  allocationMode: z.enum(["automatic", "manual"]),
+  requireFullAllocation: z.boolean(),
+  currency: z.enum(["BDT", "USD", "EUR", "GBP", "INR"]),
+}).superRefine((settings, ctx) => {
+  const ids = new Set(settings.categories.map((category) => category.id));
+  if (ids.size !== settings.categories.length) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["categories"], message: "Category identifiers must be unique" });
+  }
+  const activeTotalCents = settings.categories
+    .filter((category) => category.active)
+    .reduce((sum, category) => sum + Math.round(category.percentage * 100), 0);
+  if (activeTotalCents > 10000) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["categories"], message: "Active allocation percentages cannot exceed 100%" });
+  }
+  if (settings.requireFullAllocation && activeTotalCents !== 10000) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["categories"], message: "Active allocation percentages must total 100%" });
+  }
 });
 
 // Investment Validation

@@ -46,6 +46,14 @@ import { ITransaction, IMilestone, IProject } from "@/types/habit";
 import { CURRENCY_SYMBOL } from "@/lib/constants";
 import toast from "react-hot-toast";
 import { cn } from "@/lib/utils";
+import {
+  calculateIncomeAllocations,
+  DEFAULT_INCOME_ALLOCATION_SETTINGS,
+  IncomeAllocationLine,
+  IncomeAllocationSettings,
+  sumAllocationLines,
+} from "@/lib/income-allocation";
+import { getIncomeAllocationSettings } from "@/lib/actions/income-allocation.actions";
 
 export default function IncomePage() {
   const [transactions, setTransactions] = useState<any[]>([]);
@@ -68,20 +76,25 @@ export default function IncomePage() {
   const [description, setDescription] = useState("");
   const [projectId, setProjectId] = useState<string>("");
   const [paymentMethod, setPaymentMethod] = useState("bank_transfer");
+  const [allocationSettings, setAllocationSettings] = useState<IncomeAllocationSettings>(DEFAULT_INCOME_ALLOCATION_SETTINGS);
+  const [allocateIncome, setAllocateIncome] = useState(false);
+  const [incomeAllocations, setIncomeAllocations] = useState<IncomeAllocationLine[]>([]);
 
   const loadData = async () => {
     try {
       setIsLoading(true);
-      const [tx, rec, st, projs] = await Promise.all([
+      const [tx, rec, st, projs, allocationPrefs] = await Promise.all([
         getIncomeTransactions(),
         getUpcomingReceivables(),
         getIncomeStats(),
         getProjects(),
+        getIncomeAllocationSettings(),
       ]);
       setTransactions(tx);
       setReceivables(rec);
       setStats(st);
       setProjects(projs);
+      setAllocationSettings(allocationPrefs);
     } catch (err) {
       console.error(err);
       toast.error("Failed to load income data");
@@ -97,6 +110,9 @@ export default function IncomePage() {
   const handleRecordIncome = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!amount || amount <= 0) return toast.error("Enter a valid amount");
+    if (allocateIncome && Math.round(sumAllocationLines(incomeAllocations) * 100) > Math.floor(amount * 100 + 0.000001)) {
+      return toast.error("Allocation total cannot exceed the income amount");
+    }
 
     startTransition(async () => {
       try {
@@ -109,6 +125,8 @@ export default function IncomePage() {
           projectId: projectId || undefined,
           paymentMethod,
           status: "received",
+          allocateIncome,
+          allocations: allocateIncome ? incomeAllocations : undefined,
         });
 
         toast.success("Income recorded");
@@ -116,12 +134,29 @@ export default function IncomePage() {
         setAmount(0);
         setDescription("");
         setProjectId("");
+        setAllocateIncome(false);
+        setIncomeAllocations([]);
         loadData();
       } catch (err) {
-        toast.error("Failed to record income");
+        toast.error(err instanceof Error ? err.message : "Failed to record income");
       }
     });
   };
+
+  const openIncomeModal = () => {
+    const shouldAllocate = allocationSettings.allocationMode === "automatic";
+    setAllocateIncome(shouldAllocate);
+    setIncomeAllocations(shouldAllocate ? calculateIncomeAllocations(amount, allocationSettings.categories) : []);
+    setModalOpen(true);
+  };
+
+  const setIncomeAmount = (value: number) => {
+    setAmount(value);
+    if (allocateIncome) setIncomeAllocations(calculateIncomeAllocations(value, allocationSettings.categories));
+  };
+
+  const allocatedTotal = sumAllocationLines(incomeAllocations);
+  const currencyMark = allocationSettings.currency === "BDT" ? CURRENCY_SYMBOL : allocationSettings.currency;
 
   const handleDelete = async (id: string) => {
     if (!confirm("Delete this income entry?")) return;
@@ -131,7 +166,7 @@ export default function IncomePage() {
       toast.success("Income record removed");
       loadData();
     } catch (err) {
-      toast.error("Failed to delete entry");
+      toast.error(err instanceof Error ? err.message : "Failed to delete entry");
       loadData();
     }
   };
@@ -147,13 +182,18 @@ export default function IncomePage() {
           </p>
         </div>
 
-        <Button
-          onClick={() => setModalOpen(true)}
-          className="rounded-xl gap-1.5 shadow-sm shadow-primary/25 h-9"
-        >
-          <Plus className="w-4 h-4 stroke-[2.5]" />
-          <span>Record Income</span>
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            onClick={openIncomeModal}
+            className="rounded-xl gap-1.5 shadow-sm shadow-primary/25 h-9"
+          >
+            <Plus className="w-4 h-4 stroke-[2.5]" />
+            <span>Record Income</span>
+          </Button>
+          <Link href="/income/allocations" className="inline-flex h-9 items-center justify-center rounded-xl border border-border px-3 text-xs font-medium hover:bg-secondary/60">
+            Allocation dashboard
+          </Link>
+        </div>
       </div>
 
       {/* Stats Cards */}
@@ -162,7 +202,7 @@ export default function IncomePage() {
           <p className="text-xs font-semibold text-muted-foreground">Received (This Month)</p>
           <div className="mt-2 flex items-baseline gap-2">
             <span className="text-2xl font-extrabold text-emerald-500">
-              {CURRENCY_SYMBOL}{stats.thisMonthReceived.toLocaleString()}
+              {currencyMark}{stats.thisMonthReceived.toLocaleString()}
             </span>
           </div>
           <p className="text-[11px] text-muted-foreground mt-1">Cash flow received</p>
@@ -172,7 +212,7 @@ export default function IncomePage() {
           <p className="text-xs font-semibold text-muted-foreground">Expected Pipeline</p>
           <div className="mt-2 flex items-baseline gap-2">
             <span className="text-2xl font-extrabold text-amber-500">
-              {CURRENCY_SYMBOL}{stats.thisMonthExpected.toLocaleString()}
+              {currencyMark}{stats.thisMonthExpected.toLocaleString()}
             </span>
           </div>
           <p className="text-[11px] text-muted-foreground mt-1">Unpaid project milestones</p>
@@ -182,7 +222,7 @@ export default function IncomePage() {
           <p className="text-xs font-semibold text-muted-foreground">Lifetime Revenue</p>
           <div className="mt-2 flex items-baseline gap-2">
             <span className="text-2xl font-extrabold text-foreground">
-              {CURRENCY_SYMBOL}{stats.totalAllTime.toLocaleString()}
+              {currencyMark}{stats.totalAllTime.toLocaleString()}
             </span>
           </div>
           <p className="text-[11px] text-muted-foreground mt-1">All recorded payments</p>
@@ -232,7 +272,7 @@ export default function IncomePage() {
               </p>
               <Button
                 size="sm"
-                onClick={() => setModalOpen(true)}
+                onClick={openIncomeModal}
                 className="mt-4 rounded-xl text-xs"
               >
                 <Plus className="w-3.5 h-3.5 mr-1" />
@@ -277,7 +317,7 @@ export default function IncomePage() {
 
                 <div className="flex items-center gap-3 shrink-0">
                   <span className="text-base font-extrabold text-emerald-500">
-                    +{CURRENCY_SYMBOL}{tx.amount.toLocaleString()}
+                    +{tx.currency === "BDT" ? CURRENCY_SYMBOL : tx.currency || currencyMark}{tx.amount.toLocaleString()}
                   </span>
 
                   <Button
@@ -285,6 +325,8 @@ export default function IncomePage() {
                     size="icon"
                     onClick={() => handleDelete(tx._id)}
                     className="h-8 w-8 text-muted-foreground hover:text-red-500"
+                    disabled={Boolean(tx.allocationHistory?.length)}
+                    title={tx.allocationHistory?.length ? "Income with allocation history cannot be deleted" : "Delete income"}
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </Button>
@@ -338,7 +380,7 @@ export default function IncomePage() {
 
                 <div className="text-right shrink-0">
                   <span className="text-base font-extrabold text-amber-500">
-                    {CURRENCY_SYMBOL}{m.amount.toLocaleString()}
+                    {currencyMark}{m.amount.toLocaleString()}
                   </span>
                   <p className="text-[10px] text-muted-foreground">Pending milestone</p>
                 </div>
@@ -361,13 +403,14 @@ export default function IncomePage() {
           <form onSubmit={handleRecordIncome} className="space-y-3.5 pt-2">
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label className="text-xs">Amount ({CURRENCY_SYMBOL}) *</Label>
+                <Label className="text-xs">Amount ({currencyMark}) *</Label>
                 <Input
                   required
                   type="number"
                   min="1"
+                  step="0.01"
                   value={amount || ""}
-                  onChange={(e) => setAmount(Number(e.target.value))}
+                  onChange={(e) => setIncomeAmount(Number(e.target.value))}
                   placeholder="25000"
                   className="h-9 text-xs"
                 />
@@ -445,6 +488,65 @@ export default function IncomePage() {
                 className="h-9 text-xs"
               />
             </div>
+
+            <section className="space-y-2 rounded-xl border border-border/80 p-3">
+              <label className="flex cursor-pointer items-start gap-2 text-xs">
+                <input
+                  type="checkbox"
+                  checked={allocateIncome}
+                  onChange={(event) => {
+                    const checked = event.target.checked;
+                    setAllocateIncome(checked);
+                    setIncomeAllocations(checked ? calculateIncomeAllocations(amount, allocationSettings.categories) : []);
+                  }}
+                  className="mt-0.5"
+                />
+                <span>
+                  <strong>Allocate income</strong>
+                  <span className="block text-[10px] text-muted-foreground">Preview and adjust this transaction without changing your defaults.</span>
+                </span>
+              </label>
+              {allocateIncome && (
+                <div className="space-y-2 border-t border-border/60 pt-2">
+                  {allocationSettings.categories.filter((item) => item.active).sort((a, b) => a.order - b.order).map((item) => {
+                    const line = incomeAllocations.find((allocation) => allocation.categoryId === item.id);
+                    return (
+                      <div key={item.id} className="flex items-center gap-2">
+                        <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: item.color }} />
+                        <span className="min-w-0 flex-1 truncate text-[11px]">{item.name} <span className="text-muted-foreground">({item.percentage}%)</span></span>
+                        <Input
+                          type="number"
+                          min="0"
+                          max={amount || undefined}
+                          step="0.01"
+                          aria-label={`${item.name} allocation amount`}
+                          value={line?.amount ?? ""}
+                          onChange={(event) => {
+                            const nextAmount = Math.max(0, Number(event.target.value) || 0);
+                            setIncomeAllocations((current) => {
+                              const rest = current.filter((allocation) => allocation.categoryId !== item.id);
+                              return nextAmount > 0
+                                ? [...rest, { categoryId: item.id, categoryName: item.name, color: item.color, amount: nextAmount }]
+                                : rest;
+                            });
+                          }}
+                          className="h-8 w-28 text-right text-xs"
+                        />
+                      </div>
+                    );
+                  })}
+                  <div className="flex justify-between border-t border-border/60 pt-2 text-xs font-semibold">
+                    <span>Allocated</span>
+                    <span className={allocatedTotal > amount ? "text-destructive" : ""}>{currencyMark}{allocatedTotal.toLocaleString()}</span>
+                  </div>
+                  <div className="flex justify-between text-[10px] text-muted-foreground">
+                    <span>Left unallocated</span>
+                    <span>{currencyMark}{Math.max(0, amount - allocatedTotal).toLocaleString()}</span>
+                  </div>
+                  {allocatedTotal > amount && <p className="text-[10px] text-destructive">Allocation total cannot exceed income.</p>}
+                </div>
+              )}
+            </section>
 
             <div className="flex justify-end gap-2 pt-2">
               <Button

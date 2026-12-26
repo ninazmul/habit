@@ -12,9 +12,47 @@ export interface ITransactionDocument extends Document {
   milestoneId?: Schema.Types.ObjectId;
   paymentMethod?: string;
   status: "expected" | "received" | "paid" | "pending";
+  allocationCategoryId?: string;
+  allocationCategoryName?: string;
+  allocations?: {
+    categoryId: string;
+    categoryName: string;
+    color: string;
+    amount: number;
+  }[];
+  allocationStatus?: "active" | "reversed";
+  allocationHistory?: {
+    action: "created" | "updated" | "reversed";
+    allocations: {
+      categoryId: string;
+      categoryName: string;
+      color: string;
+      amount: number;
+    }[];
+    changedAt: Date;
+  }[];
   createdAt: Date;
   updatedAt: Date;
 }
+
+const AllocationLineSchema = new Schema(
+  {
+    categoryId: { type: String, required: true },
+    categoryName: { type: String, required: true },
+    color: { type: String, default: "#64748b" },
+    amount: { type: Number, required: true, min: 0 },
+  },
+  { _id: false },
+);
+
+const AllocationHistorySchema = new Schema(
+  {
+    action: { type: String, enum: ["created", "updated", "reversed"], required: true },
+    allocations: { type: [AllocationLineSchema], default: [] },
+    changedAt: { type: Date, default: Date.now },
+  },
+  { _id: false },
+);
 
 const TransactionSchema = new Schema<ITransactionDocument>(
   {
@@ -39,6 +77,11 @@ const TransactionSchema = new Schema<ITransactionDocument>(
       default: "received",
       index: true,
     },
+    allocationCategoryId: { type: String, index: true },
+    allocationCategoryName: { type: String },
+    allocations: { type: [AllocationLineSchema], default: undefined },
+    allocationStatus: { type: String, enum: ["active", "reversed"] },
+    allocationHistory: { type: [AllocationHistorySchema], default: undefined },
   },
   { timestamps: true }
 );

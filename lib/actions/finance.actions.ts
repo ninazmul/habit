@@ -5,6 +5,7 @@ import { connectToDatabase } from "@/lib/database";
 import { Transaction } from "@/lib/database/models/transaction.model";
 import { Investment } from "@/lib/database/models/investment.model";
 import { Loan } from "@/lib/database/models/loan.model";
+import { IncomeAllocationSettings } from "@/lib/database/models/income-allocation-settings.model";
 import {
   TransactionSchema,
   InvestmentSchema,
@@ -42,12 +43,28 @@ export async function createExpense(rawInput: unknown) {
   const validated = TransactionSchema.parse(rawInput);
   await connectToDatabase();
 
+  let allocationCategoryName: string | undefined;
+  const settingsResult = await IncomeAllocationSettings.findOne({ userId }).lean();
+  const settings = Array.isArray(settingsResult) ? settingsResult[0] : settingsResult;
+  if (validated.allocationCategoryId) {
+    const category = settings?.categories.find(
+      (item: { id: string; active: boolean }) =>
+        item.id === validated.allocationCategoryId && item.active,
+    );
+    if (!category) throw new Error("Select an active allocation category");
+    allocationCategoryName = category.name;
+  }
+
   const expense = await Transaction.create({
     userId,
     ...validated,
+    currency: settings?.currency || validated.currency,
     type: "expense",
     status: "paid",
     date: new Date(validated.date),
+    ...(allocationCategoryName
+      ? { allocationCategoryName }
+      : {}),
   });
 
   revalidatePath("/");

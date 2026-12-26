@@ -87,6 +87,19 @@ export type TransactionType = "income" | "expense";
 
 export type TransactionStatus = "expected" | "received" | "paid" | "pending";
 
+export interface IIncomeAllocationLine {
+  categoryId: string;
+  categoryName: string;
+  color: string;
+  amount: number;
+}
+
+export interface IIncomeAllocationHistoryEntry {
+  action: "created" | "updated" | "reversed";
+  allocations: IIncomeAllocationLine[];
+  changedAt: string | Date;
+}
+
 export interface ITransaction {
   _id: string;
   userId: string;
@@ -100,6 +113,11 @@ export interface ITransaction {
   milestoneId?: string;
   paymentMethod?: string;
   status: TransactionStatus;
+  allocationCategoryId?: string;
+  allocationCategoryName?: string;
+  allocations?: IIncomeAllocationLine[];
+  allocationStatus?: "active" | "reversed";
+  allocationHistory?: IIncomeAllocationHistoryEntry[];
   createdAt: string | Date;
   updatedAt: string | Date;
 }

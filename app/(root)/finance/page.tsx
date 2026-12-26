@@ -60,6 +60,8 @@ import { ITransaction, IInvestment, ILoan } from "@/types/habit";
 import { CURRENCY_SYMBOL } from "@/lib/constants";
 import toast from "react-hot-toast";
 import { cn } from "@/lib/utils";
+import { getIncomeAllocationSettings } from "@/lib/actions/income-allocation.actions";
+import { IncomeAllocationSettings } from "@/lib/income-allocation";
 
 type FinanceTab = "expenses" | "investments" | "loans";
 
@@ -148,6 +150,8 @@ export default function FinancePage() {
   const [expDate, setExpDate] = useState(format(new Date(), "yyyy-MM-dd"));
   const [expDescription, setExpDescription] = useState("");
   const [expPaymentMethod, setExpPaymentMethod] = useState("bkash");
+  const [allocationSettings, setAllocationSettings] = useState<IncomeAllocationSettings | null>(null);
+  const [expAllocationCategoryId, setExpAllocationCategoryId] = useState("");
 
   // ── Investments state
   const [investments, setInvestments] = useState<IInvestment[]>([]);
@@ -196,13 +200,14 @@ export default function FinancePage() {
   const loadData = async () => {
     try {
       setIsLoading(true);
-      const [exp, eStats, inv, iStats, lns, lStats] = await Promise.all([
+      const [exp, eStats, inv, iStats, lns, lStats, allocationPrefs] = await Promise.all([
         getExpenses(),
         getExpenseStats(),
         getInvestments(),
         getInvestmentStats(),
         getLoans(),
         getLoanStats(),
+        getIncomeAllocationSettings(),
       ]);
       setExpenses(exp);
       setExpenseStats(eStats);
@@ -210,6 +215,7 @@ export default function FinancePage() {
       setInvestStats(iStats);
       setLoans(lns);
       setLoanStats(lStats);
+      setAllocationSettings(allocationPrefs);
     } catch (err) {
       console.error(err);
       toast.error("Failed to load finance data");
@@ -238,13 +244,14 @@ export default function FinancePage() {
           description: expDescription,
           paymentMethod: expPaymentMethod,
           status: "paid",
+          allocationCategoryId: expAllocationCategoryId || undefined,
         });
         toast.success("Expense recorded");
         setExpenseModalOpen(false);
         resetExpenseForm();
         loadData();
       } catch (err) {
-        toast.error("Failed to record expense");
+        toast.error(err instanceof Error ? err.message : "Failed to record expense");
       }
     });
   };
@@ -267,6 +274,7 @@ export default function FinancePage() {
     setExpDate(format(new Date(), "yyyy-MM-dd"));
     setExpDescription("");
     setExpPaymentMethod("bkash");
+    setExpAllocationCategoryId("");
   };
 
   // ── Investment handlers
@@ -1108,6 +1116,20 @@ export default function FinancePage() {
                   className="h-9 text-xs"
                 />
               </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold">Spent from allocation (optional)</Label>
+              <Select value={expAllocationCategoryId || "none"} onValueChange={(value) => setExpAllocationCategoryId(value === "none" ? "" : value)}>
+                <SelectTrigger className="h-9 text-xs"><SelectValue placeholder="Not associated with an allocation" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">Not associated with an allocation</SelectItem>
+                  {(allocationSettings?.categories || []).filter((category) => category.active).sort((a, b) => a.order - b.order).map((category) => (
+                    <SelectItem key={category.id} value={category.id}>{category.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="text-[10px] text-muted-foreground">This records an actual expense and reduces the selected category balance; allocation itself is not an expense.</p>
             </div>
 
             <div className="grid grid-cols-2 gap-3">
